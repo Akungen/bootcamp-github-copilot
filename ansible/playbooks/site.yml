@@ -1,0 +1,66 @@
+---
+# CloudSprint Main Ansible Playbook
+# This playbook orchestrates the deployment of WordPress on all web servers
+
+- name: Deploy CloudSprint WordPress Infrastructure
+  hosts: web_servers
+  become: yes
+  gather_facts: yes
+
+  pre_tasks:
+    - name: Display deployment information
+      debug:
+        msg: |
+          Deploying WordPress to {{ ansible_host }}
+          Image: {{ docker_image }}
+          Database: {{ db_host }}
+
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+      when: ansible_os_family == "Debian"
+
+    - name: Update yum cache
+      yum:
+        update_cache: yes
+      when: ansible_os_family == "RedHat"
+
+  roles:
+    - docker
+    - wordpress
+    - monitoring
+
+  post_tasks:
+    - name: Wait for WordPress container to be healthy
+      uri:
+        url: "http://localhost/"
+        status_code: 200
+      register: result
+      until: result.status == 200
+      retries: 10
+      delay: 10
+
+    - name: Display success message
+      debug:
+        msg: |
+          ✓ WordPress deployment successful!
+          Access at: http://{{ ansible_host }}/
+          Database: {{ db_host }}
+
+  handlers:
+    - name: Restart Docker
+      systemd:
+        name: docker
+        state: restarted
+        enabled: yes
+
+    - name: Verify WordPress is accessible
+      uri:
+        url: "http://localhost/"
+        status_code: 200
+
+  tags:
+    - deploy
+    - wordpress
+    - docker

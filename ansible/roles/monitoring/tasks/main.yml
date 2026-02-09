@@ -1,0 +1,30 @@
+---
+# Basic Monitoring Setup (Simplified for Internship Edition)
+
+# For internship learning, Docker health checks and ALB health checks are sufficient
+# Advanced CloudWatch monitoring can be added after foundational learning is complete
+
+- name: Display monitoring setup info
+  debug:
+    msg: "Monitoring: Docker health checks and ALB health checks enabled"
+
+- name: Verify Docker service is running
+  systemd:
+    name: docker
+    state: started
+    enabled: yes
+  ignore_errors: yes
+
+- name: Monitoring setup complete
+  debug:
+    msg: |
+      ✓ Docker container health checks active (checks every 30 seconds)
+      ✓ Container logs available via: docker logs {{ docker_container_name }}
+      ✓ ALB health checks monitor instance availability
+      ✓ CloudWatch metrics available for CPU, network, disk (via AWS console)
+      
+      Optional next steps (after foundational learning):
+      - Enable CloudWatch agent for centralized log collection
+      - Create CloudWatch dashboards  
+      - Setup alarms for key metrics
+

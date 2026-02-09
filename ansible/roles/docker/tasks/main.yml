@@ -1,0 +1,96 @@
+---
+# Docker Installation and Configuration Role
+
+- name: Install Docker prerequisites (Debian/Ubuntu)
+  apt:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - apt-transport-https
+    - ca-certificates
+    - curl
+    - gnupg
+    - lsb-release
+  when: ansible_os_family == "Debian"
+  register: apt_result
+  until: apt_result is succeeded
+  retries: 3
+  delay: 10
+
+- name: Add Docker GPG key (Debian/Ubuntu)
+  apt_key:
+    url: https://download.docker.com/linux/{{ ansible_distribution | lower }}/gpg
+    state: present
+  when: ansible_os_family == "Debian"
+  register: gpg_result
+  until: gpg_result is succeeded
+  retries: 3
+
+- name: Add Docker repository (Debian/Ubuntu)
+  apt_repository:
+    repo: "deb [arch=amd64] https://download.docker.com/linux/{{ ansible_distribution | lower }} {{ ansible_distribution_release }} stable"
+    state: present
+  when: ansible_os_family == "Debian"
+
+- name: Install Docker (Debian/Ubuntu)
+  apt:
+    name: docker-ce
+    state: present
+  when: ansible_os_family == "Debian"
+  register: docker_install
+  until: docker_install is succeeded
+  retries: 3
+
+- name: Install Docker (Amazon Linux)
+  yum:
+    name: docker
+    state: present
+  when: ansible_os_family == "RedHat"
+  register: docker_install
+  until: docker_install is succeeded
+  retries: 3
+
+- name: Install Docker Compose
+  get_url:
+    url: "https://github.com/docker/compose/releases/latest/download/docker-compose-{{ ansible_system }}-{{ ansible_machine }}"
+    dest: /usr/local/bin/docker-compose
+    mode: '0755'
+  register: compose_install
+  until: compose_install is succeeded
+  retries: 3
+
+- name: Enable Docker service
+  systemd:
+    name: docker
+    enabled: yes
+    state: started
+  register: docker_start
+  until: docker_start is succeeded
+  retries: 3
+
+- name: Create docker group
+  group:
+    name: docker
+    state: present
+
+- name: Add ec2-user to docker group
+  user:
+    name: ec2-user
+    groups: docker
+    append: yes
+
+- name: Verify Docker is running
+  shell: docker --version
+  register: docker_version
+  changed_when: false
+
+- name: Display Docker version
+  debug:
+    msg: "Docker installed: {{ docker_version.stdout }}"
+
+- name: Test Docker installation
+  shell: docker run --rm hello-world
+  register: docker_test
+  until: docker_test is succeeded
+  retries: 3
+  delay: 10

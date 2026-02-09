@@ -1,23 +1,120 @@
-# Wordpress - ignore core, configuration, examples, uploads and logs.
-# https://github.com/github/gitignore/blob/main/WordPress.gitignore
+# ========================================
+#  CloudSprint DevOps Project - .gitignore
+# ========================================
 
-# Core
-#
-# Note: if you want to stage/commit WP core files
-# you can delete this whole section/until Configuration.
-/wp-admin/
-/wp-content/index.php
-/wp-content/languages
-/wp-content/plugins/index.php
-/wp-content/themes/index.php
-/wp-includes/
-/index.php
-/license.txt
-/readme.html
-/wp-*.php
-/xmlrpc.php
+# TERRAFORM
+# ========================================
+*.tfstate
+*.tfstate.backup
+*.tfstate.*.backup
+.terraform/
+.terraform.lock.hcl
+*.tfvars
+!terraform.tfvars.example
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+infrastructure.json
+plan.txt
 
-# Configuration
+# AWS & CREDENTIALS
+# ========================================
+*.pem
+*.pub
+*.key
+aws_credentials
+.aws/
+~/.aws/
+secrets/
+.secrets/
+*-secrets.yml
+*-secrets.json
+
+# ENVIRONMENT
+# ========================================
+.env
+.env.local
+.env.*.local
+vault_password.txt
+
+# PYTHON
+# ========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+*.egg-info/
+dist/
+build/
+
+# IDE & EDITORS
+# ========================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+.project
+.classpath
+*.sublime-workspace
+*.sublime-project
+
+# DOCKER
+# ========================================
+docker-compose.override.yml
+.docker/
+docker_secrets/
+
+# JENKINS
+# ========================================
+jenkins_home/
+.jenkins/
+
+# ANSIBLE
+# ========================================
+*.retry
+ansible/roles/*/files/
+ansible/group_vars/*/vault.yml
+
+# LOGS
+# ========================================
+*.log
+logs/
+*.gz
+*.zip
+
+# TEMPORARY
+# ========================================
+*.tmp
+*.temp
+tmp/
+temp/
+*~
+
+# OS FILES
+# ========================================
+.DS_Store
+Thumbs.db
+
+# WORDPRESS (if included)
+# ========================================
+wordpress/wp-admin/
+wordpress/wp-content/plugins/
+wordpress/wp-content/themes/
+wordpress/wp-includes/
+wordpress/uploads/
+wordpress/wp-config.php
+wordpress/wp-*.php
 wp-config.php
 
 # Example themes

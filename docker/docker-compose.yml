@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  # MySQL Database
+  db:
+    image: mysql:8.0
+    container_name: cloudsprint-db
+    environment:
+      MYSQL_DATABASE: wordpress
+      MYSQL_ROOT_PASSWORD: root_password
+      MYSQL_USER: wordpress
+      MYSQL_PASSWORD: wp_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+    networks:
+      - cloudsprint
+
+  # WordPress Application
+  wordpress:
+    build: .
+    container_name: cloudsprint-wordpress
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wp_password
+      WORDPRESS_DEBUG: "false"
+      WORDPRESS_DEBUG_LOG: "/var/www/html/wp-content/debug.log"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - wordpress_data:/var/www/html
+      - ./wordpress/uploads:/var/www/html/wp-content/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/"]
+      timeout: 20s
+      retries: 10
+    networks:
+      - cloudsprint
+    restart: unless-stopped
+
+  # Optional: phpMyAdmin for database management
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: cloudsprint-phpmyadmin
+    depends_on:
+      - db
+    environment:
+      PMA_HOST: db
+      PMA_USER: wordpress
+      PMA_PASSWORD: wp_password
+      PMA_DB: wordpress
+    ports:
+      - "8080:80"
+    networks:
+      - cloudsprint
+    restart: unless-stopped
+
+volumes:
+  db_data:
+    driver: local
+  wordpress_data:
+    driver: local
+
+networks:
+  cloudsprint:
+    driver: bridge

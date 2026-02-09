@@ -1,0 +1,91 @@
+---
+# WordPress Container Deployment Role
+
+- name: Create WordPress directories
+  file:
+    path: "/opt/cloudsprint"
+    state: directory
+    mode: '0755'
+    owner: root
+    group: root
+
+- name: Create WordPress data directory
+  file:
+    path: "/opt/cloudsprint/uploads"
+    state: directory
+    mode: '0755'
+    owner: www-data
+    group: www-data
+
+- name: Pull WordPress Docker image
+  shell: "docker pull {{ docker_image }}"
+  register: pull_image
+  until: pull_image is succeeded
+  retries: 3
+  delay: 10
+
+- name: Stop existing WordPress container
+  docker_container:
+    name: "{{ docker_container_name }}"
+    state: stopped
+  ignore_errors: yes
+
+- name: Remove existing WordPress container
+  docker_container:
+    name: "{{ docker_container_name }}"
+    state: absent
+  ignore_errors: yes
+
+- name: Start WordPress container
+  docker_container:
+    name: "{{ docker_container_name }}"
+    image: "{{ docker_image }}"
+    state: started
+    restart_policy: always
+    ports:
+      - "80:80"
+      - "443:443"
+    env:
+      WORDPRESS_DB_HOST: "{{ db_host }}"
+      WORDPRESS_DB_NAME: "{{ db_name }}"
+      WORDPRESS_DB_USER: "{{ db_user }}"
+      WORDPRESS_DB_PASSWORD: "{{ db_password }}"
+      WORDPRESS_DEBUG: "false"
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_MEMORY_LIMIT', '256M');
+        define('WP_MAX_MEMORY_LIMIT', '512M');
+        define('DISABLE_WP_CRON', true);
+    volumes:
+      - "/opt/cloudsprint/uploads:/var/www/html/wp-content/uploads"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+  register: wordpress_container
+  until: wordpress_container is succeeded
+  retries: 3
+  delay: 10
+
+- name: Wait for WordPress to be ready
+  uri:
+    url: "http://localhost/"
+    status_code: 200
+  register: wordpress_health
+  until: wordpress_health.status == 200
+  retries: 10
+  delay: 6
+
+- name: Display WordPress status
+  debug:
+    msg: "WordPress container is running and accessible at http://{{ ansible_host }}/"
+
+- name: Show container logs
+  shell: "docker logs {{ docker_container_name }} | tail -20"
+  register: container_logs
+  changed_when: false
+
+- name: Display container logs
+  debug:
+    msg: "{{ container_logs.stdout }}"

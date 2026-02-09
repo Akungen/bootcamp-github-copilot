@@ -1,0 +1,78 @@
+version: '3.8'
+
+services:
+  jenkins:
+    image: jenkins/jenkins:2.400-jdk17
+    container_name: cloudsprint-jenkins
+    hostname: jenkins
+    user: root
+
+    ports:
+      - "8080:8080"      # Jenkins web UI
+      - "50000:50000"    # Jenkins agent communication
+
+    environment:
+      JENKINS_OPTS: --httpPort=8080 --prefix=/jenkins
+      JAVA_OPTS: -Xmx1024m -Xms512m
+
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ~/.ssh:/root/.ssh:ro  # SSH keys for Git access
+
+    networks:
+      - cloudsprint
+
+    restart: unless-stopped
+
+    # Install plugins via Jenkins script
+    entrypoint: |
+      bash -c '
+      /usr/bin/tini -- /usr/local/bin/jenkins.sh &
+      sleep 30
+      
+      # Wait for Jenkins to be ready
+      until curl -s http://localhost:8080/jenkins/api/json > /dev/null; do
+        echo "Waiting for Jenkins..."
+        sleep 5
+      done
+      
+      # Install required plugins
+      java -jar /usr/share/jenkins/jenkins-cli.jar \
+        -s http://localhost:8080/jenkins \
+        install-plugin \
+        pipeline \
+        github \
+        docker-plugin \
+        ansible \
+        timestamper \
+        log-parser \
+        email-ext
+      
+      wait
+      '
+
+  docker-in-docker:
+    image: docker:dind
+    container_name: cloudsprint-docker-dind
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: /certs
+    volumes:
+      - docker_certs_ca:/certs/ca
+      - docker_certs_client:/certs/client
+    networks:
+      - cloudsprint
+    restart: unless-stopped
+
+volumes:
+  jenkins_home:
+    driver: local
+  docker_certs_ca:
+    driver: local
+  docker_certs_client:
+    driver: local
+
+networks:
+  cloudsprint:
+    driver: bridge

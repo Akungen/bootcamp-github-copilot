@@ -1,0 +1,151 @@
+pipeline {
+    agent any
+    
+    parameters {
+        string(name: 'DOCKER_IMAGE_TAG', defaultValue: 'latest', description: 'Docker image tag')
+        booleanParam(name: 'DEPLOY', defaultValue: true, description: 'Deploy after successful build')
+    }
+    
+    environment {
+        DOCKER_REGISTRY = 'docker.io'
+        IMAGE_NAME = "cloudsprint/wordpress"
+        FULL_IMAGE_NAME = "${IMAGE_NAME}:${BUILD_NUMBER}"
+        REGISTRY_URL = "${DOCKER_REGISTRY}/${FULL_IMAGE_NAME}"
+        GIT_REPO = 'https://github.com/cloudsprint/wordpress'
+    }
+    
+    stages {
+        stage('Checkout') {
+            steps {
+                script {
+                    echo "🔄 Checking out code from Git..."
+                }
+                checkout([
+                    $class: 'GitSCM',
+                    branches: [[name: '*/main']],
+                    userRemoteConfigs: [[url: env.GIT_REPO]]
+                ])
+            }
+        }
+        
+        stage('Build Docker Image') {
+            steps {
+                script {
+                    echo "🔨 Building Docker image: ${FULL_IMAGE_NAME}"
+                    sh '''
+                        docker build \
+                            -t ${FULL_IMAGE_NAME} \
+                            -t ${IMAGE_NAME}:latest \
+                            --build-arg BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ') \
+                            --build-arg VCS_REF=$(git rev-parse --short HEAD) \
+                            .
+                    '''
+                }
+            }
+        }
+        
+        stage('Test Docker Image') {
+            steps {
+                script {
+                    echo "🧪 Testing Docker image..."
+                    sh '''
+                        # Start container
+                        docker run -d \
+                            --name test-wordpress-${BUILD_NUMBER} \
+                            -e WORDPRESS_DB_HOST=dummy \
+                            -e WORDPRESS_DB_NAME=wordpress \
+                            -e WORDPRESS_DB_USER=admin \
+                            -e WORDPRESS_DB_PASSWORD=password \
+                            -p 8080:80 \
+                            ${FULL_IMAGE_NAME}
+                        
+                        # Wait for container to be healthy
+                        sleep 10
+                        
+                        # Test health check
+                        if docker exec test-wordpress-${BUILD_NUMBER} curl -f http://localhost/; then
+                            echo "✓ Container health check passed"
+                        else
+                            echo "✗ Container health check failed"
+                            docker logs test-wordpress-${BUILD_NUMBER}
+                            exit 1
+                        fi
+                        
+                        # Cleanup
+                        docker stop test-wordpress-${BUILD_NUMBER}
+                        docker rm test-wordpress-${BUILD_NUMBER}
+                    '''
+                }
+            }
+        }
+        
+        stage('Push to Registry') {
+            when {
+                branch 'main'
+            }
+            steps {
+                script {
+                    echo "📦 Pushing Docker image to registry..."
+                    withCredentials([usernamePassword(credentialsId: 'docker-hub-credentials', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+                        sh '''
+                            echo ${DOCKER_PASS} | docker login -u ${DOCKER_USER} --password-stdin
+                            docker push ${FULL_IMAGE_NAME}
+                            docker push ${IMAGE_NAME}:latest
+                            docker logout
+                        '''
+                    }
+                }
+            }
+        }
+        
+        stage('Deploy with Ansible') {
+            when {
+                branch 'main'
+                expression { return params.DEPLOY }
+            }
+            steps {
+                script {
+                    echo "🚀 Deploying with Ansible..."
+                    sh '''
+                        cd ansible
+                        
+                        # Use dynamic AWS inventory
+                        ansible-playbook playbooks/site.yml \
+                            -i inventory/aws_ec2.yml \
+                            -e "docker_image=${FULL_IMAGE_NAME}" \
+                            -e "ansible_user=ec2-user" \
+                            -e "ansible_ssh_private_key_file=~/.ssh/cloudsprint-key.pem" \
+                            -vv \
+                            --extra-vars "@../deployment-vars.yml"
+                    '''
+                }
+            }
+        }
+    }
+    
+    post {
+        always {
+            script {
+                echo "🧹 Cleanup..."
+                sh '''
+                    # Remove untagged images
+                    docker image prune -f --filter "dangling=true" || true
+                '''
+            }
+        }
+        
+        success {
+            script {
+                echo "✅ Pipeline succeeded!"
+                // Add notification (email, Slack, etc.)
+            }
+        }
+        
+        failure {
+            script {
+                echo "❌ Pipeline failed!"
+                // Add notification
+            }
+        }
+    }
+}
